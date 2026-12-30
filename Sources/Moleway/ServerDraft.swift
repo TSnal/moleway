@@ -179,44 +179,40 @@ struct ServerDraft: Equatable {
 @MainActor
 enum ServerPersistence {
     @discardableResult
-    static func persist(draft: inout ServerDraft, in model: AppModel) -> Server? {
+    static func persist(draft: inout ServerDraft, in model: AppModel, baseline: ServerDraft? = nil) -> Server? {
         let serverID = draft.id ?? UUID().uuidString
         guard var server = draft.makeServer(serverID: serverID) else { return nil }
 
-        switch draft.authType {
-        case .password, .keyboardInteractive:
-            var reference = draft.keychainRef
-            if !draft.password.isEmpty {
-                if reference == nil {
-                    reference = UUID().uuidString
+        // 钥匙串可能暂时锁定或未获授权。编辑其他字段时，不能把未读取的口令当成用户清空。
+        do {
+            switch draft.authType {
+            case .password, .keyboardInteractive:
+                if !draft.password.isEmpty, draft.password != baseline?.password {
+                    let reference = draft.keychainRef.flatMap { $0.isEmpty ? nil : $0 } ?? UUID().uuidString
+                    try model.keychain.setPassword(draft.password, for: reference)
+                    draft.keychainRef = reference
+                    server.auth.keychainRef = reference
                 }
-                if let reference {
-                    do {
-                        try model.keychain.setPassword(draft.password, for: reference)
-                    } catch {
-                        model.presentAlert(AppAlert(
-                            kind: .configError(error.localizedDescription),
-                            actions: [AppAlertAction(actionID: "ok")]
-                        ))
-                    }
+            case .key:
+                let reference = draft.keychainRef.flatMap { $0.isEmpty ? nil : $0 } ?? "keypassphrase-\(serverID)"
+                if !draft.keyPassphrase.isEmpty, draft.keyPassphrase != baseline?.keyPassphrase {
+                    try model.keychain.setPassword(draft.keyPassphrase, for: reference)
+                    draft.keychainRef = reference
+                    server.auth.keychainRef = reference
+                } else if draft.keyPassphrase.isEmpty, baseline?.keyPassphrase.isEmpty == false {
+                    try model.keychain.deletePassword(for: reference)
+                    draft.keychainRef = nil
+                    server.auth.keychainRef = nil
                 }
+            case .agent:
+                break
             }
-            draft.keychainRef = reference
-            server.auth.keychainRef = reference
-        case .key:
-            let existingRef = draft.keychainRef.flatMap { $0.isEmpty ? nil : $0 }
-            let reference = existingRef ?? "keypassphrase-\(serverID)"
-            if !draft.keyPassphrase.isEmpty {
-                try? model.keychain.setPassword(draft.keyPassphrase, for: reference)
-                draft.keychainRef = reference
-                server.auth.keychainRef = reference
-            } else {
-                try? model.keychain.deletePassword(for: reference)
-                draft.keychainRef = nil
-                server.auth.keychainRef = nil
-            }
-        case .agent:
-            break
+        } catch {
+            model.presentAlert(AppAlert(
+                kind: .configError(error.localizedDescription),
+                actions: [AppAlertAction(actionID: "ok")]
+            ))
+            return nil
         }
 
         if draft.id == nil {

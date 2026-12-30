@@ -674,7 +674,7 @@ struct ServersView: View {
     private func saveDraft() {
         guard validationErrors.isEmpty else { return }
         var mutableDraft = draft
-        if let _ = ServerPersistence.persist(draft: &mutableDraft, in: model) {
+        if let _ = ServerPersistence.persist(draft: &mutableDraft, in: model, baseline: baseline) {
             draft = mutableDraft
             baseline = mutableDraft
             savedNotice = true

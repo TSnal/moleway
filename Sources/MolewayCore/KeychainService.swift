@@ -35,9 +35,50 @@ public protocol KeychainStoring: Sendable {
 public struct KeychainService: KeychainStoring, Sendable {
     public let service: String
 
-    public init(service: String = "com.fushan.moleway") {
-        self.service = service
+    private let current: KeychainItems
+    private let legacy: KeychainItems?
+
+    public init(service: String = MolewayIdentity.current) {
+        self.init(service: service, makeStore: SystemKeychainItems.init(service:))
     }
+
+    init(service: String = MolewayIdentity.current, makeStore: (String) -> KeychainItems) {
+        self.service = service
+        current = makeStore(service)
+        // 指定自定义服务的调用者不能读取或修改 Moleway 的旧条目。
+        legacy = service == MolewayIdentity.current ? makeStore(MolewayIdentity.legacy) : nil
+    }
+
+    public func password(for reference: String) throws -> String? {
+        // 只有条目不存在时才回退。拒绝访问、钥匙串锁定等错误应原样传递。
+        if let value = try current.password(for: reference) { return value }
+        return try legacy?.password(for: reference)
+    }
+
+    public func setPassword(_ password: String, for reference: String) throws {
+        // 已有凭据原地更新，保留旧版访问能力。新凭据只创建在当前服务下。
+        if try current.update(password, for: reference) { return }
+        if try legacy?.update(password, for: reference) == true { return }
+        try current.add(password, for: reference)
+    }
+
+    public func deletePassword(for reference: String) throws {
+        // 先清理回退项，防止删除当前项后意外重新启用旧密码。
+        try legacy?.deletePassword(for: reference)
+        try current.deletePassword(for: reference)
+    }
+}
+
+protocol KeychainItems: Sendable {
+    func password(for reference: String) throws -> String?
+    /// 仅在条目不存在时返回 false。
+    func update(_ password: String, for reference: String) throws -> Bool
+    func add(_ password: String, for reference: String) throws
+    func deletePassword(for reference: String) throws
+}
+
+private struct SystemKeychainItems: KeychainItems {
+    let service: String
 
     private func baseQuery(reference: String) -> [String: Any] {
         [
@@ -47,34 +88,22 @@ public struct KeychainService: KeychainStoring, Sendable {
         ]
     }
 
-    public func setPassword(_ password: String, for reference: String) throws {
-        guard let data = password.data(using: .utf8) else {
-            throw KeychainError.dataEncodingFailed
-        }
-
-        let query = baseQuery(reference: reference)
-        let status = SecItemCopyMatching(query as CFDictionary, nil)
-        if status == errSecItemNotFound {
-            var attributes = query
-            attributes[kSecValueData as String] = data
-            let addStatus = SecItemAdd(attributes as CFDictionary, nil)
-            guard addStatus == errSecSuccess else {
-                throw KeychainError.unexpectedStatus(addStatus)
-            }
-            return
-        }
-        guard status == errSecSuccess else {
-            throw KeychainError.unexpectedStatus(status)
-        }
-
-        let updateAttributes: [String: Any] = [kSecValueData as String: data]
-        let updateStatus = SecItemUpdate(query as CFDictionary, updateAttributes as CFDictionary)
-        guard updateStatus == errSecSuccess else {
-            throw KeychainError.unexpectedStatus(updateStatus)
-        }
+    func update(_ password: String, for reference: String) throws -> Bool {
+        let attributes = [kSecValueData as String: Data(password.utf8)]
+        let status = SecItemUpdate(baseQuery(reference: reference) as CFDictionary, attributes as CFDictionary)
+        if status == errSecItemNotFound { return false }
+        guard status == errSecSuccess else { throw KeychainError.unexpectedStatus(status) }
+        return true
     }
 
-    public func password(for reference: String) throws -> String? {
+    func add(_ password: String, for reference: String) throws {
+        var attributes = baseQuery(reference: reference)
+        attributes[kSecValueData as String] = Data(password.utf8)
+        let status = SecItemAdd(attributes as CFDictionary, nil)
+        guard status == errSecSuccess else { throw KeychainError.unexpectedStatus(status) }
+    }
+
+    func password(for reference: String) throws -> String? {
         var query = baseQuery(reference: reference)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -96,7 +125,7 @@ public struct KeychainService: KeychainStoring, Sendable {
         return text
     }
 
-    public func deletePassword(for reference: String) throws {
+    func deletePassword(for reference: String) throws {
         let status = SecItemDelete(baseQuery(reference: reference) as CFDictionary)
         if status == errSecItemNotFound || status == errSecSuccess {
             return

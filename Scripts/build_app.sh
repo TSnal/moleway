@@ -6,7 +6,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 APP_NAME="Moleway"
-BUNDLE_ID="com.fushan.moleway"
+BUNDLE_ID="io.github.tsnal.moleway"
 VERSION="${VERSION:-0.2.1}"
 BUILD_NUMBER="${BUILD_NUMBER:-3}"
 MIN_MACOS="13.0"

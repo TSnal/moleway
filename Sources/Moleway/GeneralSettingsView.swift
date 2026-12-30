@@ -8,6 +8,7 @@ import MolewayAppCore
 struct GeneralSettingsView: View {
     @EnvironmentObject var model: AppModel
     @ViewState private var notificationStatusText: String = ""
+    @ViewState private var loginItemEnabled: Bool?
     @ViewState private var includeKeychainRefs: Bool = false
     @ViewState private var statusNotice: String?
     @ViewState private var importData: Data?
@@ -42,6 +43,10 @@ struct GeneralSettingsView: View {
             .padding(.bottom, 28)
         }
         .onAppear {
+            // 升级后旧版的登录项可能仍在，按当前应用的系统注册状态显示。
+            if Bundle.main.bundleIdentifier == MolewayIdentity.current {
+                loginItemEnabled = LaunchAtLoginService.isEnabled
+            }
             refreshNotificationStatus()
             refreshLegacyMigrationDetection()
         }
@@ -183,13 +188,11 @@ struct GeneralSettingsView: View {
                     IconBlock(symbol: "power", colors: [Theme.accentGreen, Color(red: 0.08, green: 0.55, blue: 0.28)], size: 26)
                 } trailing: {
                     Toggle("", isOn: Binding(
-                        get: { model.settings.launchAtLogin },
+                        get: { loginItemEnabled ?? model.settings.launchAtLogin },
                         set: { newValue in
                             do {
                                 try LaunchAtLoginService.setEnabled(newValue)
-                                model.updateSettings { $0.launchAtLogin = newValue }
                             } catch {
-                                model.updateSettings { $0.launchAtLogin = LaunchAtLoginService.isEnabled }
                                 model.presentAlert(AppAlert(
                                     kind: .generic(
                                         title: L10n.t("settings.launchAtLogin.error.title"),
@@ -198,6 +201,9 @@ struct GeneralSettingsView: View {
                                     actions: [AppAlertAction(actionID: "ok")]
                                 ))
                             }
+                            let enabled = LaunchAtLoginService.isEnabled
+                            loginItemEnabled = enabled
+                            model.updateSettings { $0.launchAtLogin = enabled }
                         }
                     ))
                     .labelsHidden()
