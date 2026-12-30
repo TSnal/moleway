@@ -1,0 +1,69 @@
+# SwiftPM、Xcode 和本地测试产物
+/.build/
+/build/
+/.test-tmp/
+/.swiftpm/configuration/
+/.swiftpm/security/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.xcresult/
+*.xcarchive/
+*.dSYM/
+*.app/
+*.dmg
+*.dmg.sha256
+*.pkg
+
+# macOS 和编辑器本地文件
+.DS_Store
+._*
+.idea/
+.vscode/
+*.swp
+*.bak
+*~
+
+# 开发任务、执行记录和设计草稿
+/PROJECT.md
+/PAGES.md
+/Design/M*_TASK.md
+/Design/M*_REPORT.md
+/Design/scratch/
+/Design/icons/
+
+# 截图可能包含真实连接信息，只收录已检查的 README 配图
+/Design/screenshots/*
+!/Design/screenshots/readme-workspaces.png
+!/Design/screenshots/readme-virtual-ip.png
+!/Design/screenshots/readme-startup.png
+
+# Moleway 运行数据、导出配置及日志
+config.json
+settings.json
+favorites.json
+activity.json
+moleway.lock
+moleway-config*.json
+*.log
+*.log.*
+
+# 本地环境、SSH 和签名材料
+.env
+.env.*
+!.env.example
+.ssh/
+known_hosts
+id_rsa
+id_dsa
+id_ecdsa
+id_ed25519
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.keychain
+*.keychain-db
+*.mobileprovision
+*.provisionprofile
