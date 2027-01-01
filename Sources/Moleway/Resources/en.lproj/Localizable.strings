@@ -116,8 +116,6 @@
 "favorites.addRunning" = "Add Running Tunnels to Favorites";
 
 "overview.filter.all" = "All";
-"overview.filter.running" = "Running";
-"overview.filter.failed" = "Failed";
 "overview.batch" = "Select";
 "overview.selectedCount" = "%d selected";
 "overview.deleteSelected" = "Delete Selected";

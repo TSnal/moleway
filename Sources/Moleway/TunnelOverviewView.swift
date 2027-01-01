@@ -2,6 +2,16 @@ import SwiftUI
 import MolewayCore
 import MolewayAppCore
 
+private extension OverviewFilter {
+    var titleKey: String {
+        switch self {
+        case .all: return "overview.filter.all"
+        case .favorites: return "favorites.title"
+        case .running, .stopped, .failed, .reconnecting: return "overview.stat.\(rawValue)"
+        }
+    }
+}
+
 /// 页面一：隧道总览（F-O1 ~ F-O9）。
 struct TunnelOverviewView: View {
     @EnvironmentObject var model: AppModel
@@ -17,24 +27,6 @@ struct TunnelOverviewView: View {
     init(now: Date, filter: OverviewFilter = .all) {
         self.now = now
         _filter = ViewState(initialValue: filter)
-    }
-
-    enum OverviewFilter: String, CaseIterable, Identifiable {
-        case all
-        case favorites
-        case running
-        case failed
-
-        var id: String { rawValue }
-
-        var titleKey: String {
-            switch self {
-            case .favorites: return "favorites.title"
-            case .all: return "overview.filter.all"
-            case .running: return "overview.filter.running"
-            case .failed: return "overview.filter.failed"
-            }
-        }
     }
 
     var body: some View {
@@ -90,17 +82,16 @@ struct TunnelOverviewView: View {
                 }
             }
 
-            HStack(spacing: 8) {
-                Picker("", selection: $filter) {
-                    ForEach(OverviewFilter.allCases) { item in
-                        Text(L10n.t(item.titleKey)).tag(item)
-                    }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    filterPicker
+                    Spacer(minLength: 0)
+                    favoriteControls
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(width: 316)
-                Spacer()
-                favoriteControls
+                VStack(alignment: .leading, spacing: 8) {
+                    filterPicker
+                    HStack(spacing: 8) { favoriteControls }
+                }
             }
 
             if batchMode {
@@ -171,6 +162,17 @@ struct TunnelOverviewView: View {
     }
 
     // MARK: - 搜索与筛选
+
+    private var filterPicker: some View {
+        Picker("", selection: $filter) {
+            ForEach(OverviewFilter.allCases, id: \.self) { item in
+                Text(L10n.t(item.titleKey)).tag(item)
+            }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+    }
 
     @ViewBuilder
     private var favoriteControls: some View {
@@ -255,22 +257,7 @@ struct TunnelOverviewView: View {
         for server in model.config.servers {
             var tunnels = model.tunnels(forServerID: server.id)
             tunnels = tunnels.filter { tunnel in
-                let state = model.state(for: tunnel.id)
-                switch filter {
-                case .all:
-                    break
-                case .favorites:
-                    guard model.favoriteTunnelIDs.contains(tunnel.id) else { return false }
-                case .running:
-                    if case .running = state {} else { return false }
-                case .failed:
-                    switch state {
-                    case .portBusy, .authFailed, .failed:
-                        break
-                    default:
-                        return false
-                    }
-                }
+                guard model.matchesOverviewFilter(filter, tunnelID: tunnel.id) else { return false }
                 if query.isEmpty { return true }
                 let haystack = [
                     tunnel.name,
@@ -295,44 +282,32 @@ struct TunnelOverviewView: View {
     private var statsRow: some View {
         HStack(spacing: 12) {
             statCard(
-                title: L10n.t("overview.stat.running"),
-                count: model.runningTunnelCount,
+                .running,
                 symbol: "play.circle.fill",
-                colors: [Theme.accentGreen, Color(red: 0.08, green: 0.55, blue: 0.28)],
-                filterTarget: .running
+                colors: [Theme.accentGreen, Color(red: 0.08, green: 0.55, blue: 0.28)]
             )
             statCard(
-                title: L10n.t("overview.stat.stopped"),
-                count: model.stoppedTunnelCount,
+                .stopped,
                 symbol: "stop.circle.fill",
-                colors: [Theme.accentGray, Color(red: 0.45, green: 0.48, blue: 0.52)],
-                filterTarget: .all
+                colors: [Theme.accentGray, Color(red: 0.45, green: 0.48, blue: 0.52)]
             )
             statCard(
-                title: L10n.t("overview.stat.failed"),
-                count: model.failedTunnelCount,
+                .failed,
                 symbol: "exclamationmark.circle.fill",
-                colors: [Theme.accentRed, Color(red: 0.70, green: 0.12, blue: 0.14)],
-                filterTarget: .failed
+                colors: [Theme.accentRed, Color(red: 0.70, green: 0.12, blue: 0.14)]
             )
             statCard(
-                title: L10n.t("overview.stat.reconnecting"),
-                count: model.reconnectingTunnelCount,
+                .reconnecting,
                 symbol: "arrow.clockwise.circle.fill",
-                colors: [Theme.accentYellow, Color(red: 0.82, green: 0.47, blue: 0.04)],
-                filterTarget: .all
+                colors: [Theme.accentYellow, Color(red: 0.82, green: 0.47, blue: 0.04)]
             )
         }
     }
 
-    private func statCard(
-        title: String,
-        count: Int,
-        symbol: String,
-        colors: [Color],
-        filterTarget: OverviewFilter
-    ) -> some View {
-        Button {
+    private func statCard(_ filterTarget: OverviewFilter, symbol: String, colors: [Color]) -> some View {
+        let title = L10n.t(filterTarget.titleKey)
+        let count = model.tunnelCount(matching: filterTarget)
+        return Button {
             filter = filterTarget
         } label: {
             Card(padding: 14) {
@@ -351,6 +326,7 @@ struct TunnelOverviewView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(L10n.f("overview.stat.accessibility", title, count)))
+        .accessibilityAddTraits(filter == filterTarget ? .isSelected : [])
     }
 
     // MARK: - 分组列表（F-O2 ~ F-O7）

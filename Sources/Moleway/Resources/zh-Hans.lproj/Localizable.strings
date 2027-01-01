@@ -116,8 +116,6 @@
 "favorites.addRunning" = "将运行中的隧道加入常用";
 
 "overview.filter.all" = "全部";
-"overview.filter.running" = "运行中";
-"overview.filter.failed" = "失败";
 "overview.batch" = "多选";
 "overview.selectedCount" = "已选 %d 条";
 "overview.deleteSelected" = "删除所选";

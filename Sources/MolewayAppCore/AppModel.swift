@@ -437,9 +437,10 @@ public final class AppModel: ObservableObject {
 
     public var totalTunnelCount: Int { config.tunnels.count }
 
-    public var runningTunnelCount: Int {
-        tunnelStates.values.filter { if case .running = $0 { return true } else { return false } }.count
-    }
+    public var runningTunnelCount: Int { tunnelCount(matching: .running) }
+    public var stoppedTunnelCount: Int { tunnelCount(matching: .stopped) }
+    public var failedTunnelCount: Int { tunnelCount(matching: .failed) }
+    public var reconnectingTunnelCount: Int { tunnelCount(matching: .reconnecting) }
 
     public var connectingTunnelCount: Int {
         tunnelStates.values.filter {
@@ -450,25 +451,6 @@ public final class AppModel: ObservableObject {
                 return false
             }
         }.count
-    }
-
-    public var stoppedTunnelCount: Int {
-        tunnelStates.values.filter { if case .stopped = $0 { return true } else { return false } }.count
-    }
-
-    public var failedTunnelCount: Int {
-        tunnelStates.values.filter {
-            switch $0 {
-            case .portBusy, .authFailed, .failed:
-                return true
-            default:
-                return false
-            }
-        }.count
-    }
-
-    public var reconnectingTunnelCount: Int {
-        tunnelStates.values.filter { if case .reconnecting = $0 { return true } else { return false } }.count
     }
 
     public var hasActiveTunnels: Bool {
